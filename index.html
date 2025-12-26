@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Five Night's at's History's</title>
+    <style>
+        :root { --green: #00ff41; --red: #ff0000; --blue: #00d4ff; }
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Courier New', monospace; color: white; touch-action: none; }
+        
+        /* MENU E TELAS */
+        #menu, #vitoria, #game-over { position: fixed; width: 100%; height: 100%; z-index: 9000; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #000; text-align: center; }
+        
+        /* HUD */
+        #hud { position: fixed; top: 10px; left: 10px; z-index: 100; display: none; background: rgba(0,0,0,0.8); padding: 10px; border: 1px solid #333; }
+        .bar-ui { width: 120px; height: 10px; border: 1px solid #fff; margin: 4px 0; background: #222; }
+        #relogio { font-size: 1.5rem; color: var(--red); font-weight: bold; }
+
+        /* TABLET COM 7 CÂMERAS */
+        #tablet { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #050505; z-index: 2000; display: none; border: 10px solid #222; box-sizing: border-box; }
+        #mapa { position: relative; width: 280px; height: 220px; margin: 20px auto; border: 2px solid var(--green); background: rgba(0,255,65,0.05); }
+        .cam { position: absolute; width: 40px; height: 30px; background: #000; border: 1px solid var(--green); color: var(--green); font-size: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .cam:active { background: var(--green); color: #000; }
+
+        /* CONTROLES */
+        .ui-controls { position: fixed; bottom: 20px; width: 100%; display: flex; justify-content: center; gap: 20px; z-index: 500; }
+        .btn { padding: 15px 25px; background: #111; color: white; border: 2px solid #fff; font-weight: bold; cursor: pointer; }
+        
+        #subtitles { position: fixed; bottom: 100px; width: 100%; text-align: center; color: #ffff00; z-index: 1000; pointer-events: none; text-shadow: 2px 2px #000; }
+    </style>
+</head>
+<body>
+
+<div id="subtitles"></div>
+
+<div id="menu">
+    <h1 style="color:var(--red); font-size: 2.5rem;">Five Night's at's History's</h1>
+    <button class="btn" onclick="iniciarJogo()">INICIAR NOITE</button>
+</div>
+
+<div id="hud">
+    ENERGIA: <div class="bar-ui"><div id="e-fill" style="background:var(--green); width:100%; height:100%;"></div></div>
+    <div id="relogio">12:00 AM</div>
+</div>
+
+<div id="tablet">
+    <h3 style="text-align:center; color:var(--green);">MONITOR - 7 CÂMERAS</h3>
+    <div id="mapa">
+        <div class="cam" style="top:10px; left:120px;" onclick="clickCam(1)">CAM 1</div>
+        <div class="cam" style="top:50px; left:20px;" onclick="clickCam(2)">CAM 2</div>
+        <div class="cam" style="top:50px; left:220px;" onclick="clickCam(3)">CAM 3</div>
+        <div class="cam" style="top:100px; left:120px;" onclick="clickCam(4)">CAM 4</div>
+        <div class="cam" style="top:150px; left:20px;" onclick="clickCam(5)">CAM 5</div>
+        <div class="cam" style="top:150px; left:220px;" onclick="clickCam(6)">CAM 6</div>
+        <div class="cam" style="top:180px; left:120px;" onclick="clickCam(7)">CAM 7</div>
+    </div>
+    <button class="btn" style="display:block; margin: 0 auto;" onclick="toggleTablet()">BAIXAR MONITOR</button>
+</div>
+
+<div class="ui-controls">
+    <button class="btn" onclick="togglePorta()">PORTA</button>
+    <button class="btn" onclick="toggleTablet()">TABLET</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+    let scene, camera, renderer, porta, bonz, nosey, luzSala, bulbo;
+    let emJogo = false, energia = 100, portaAberta = true, tabletAberto = false;
+    let pitch = 0, yaw = 0, tempo = 0, multiplicadorIA = 1;
+    let bonzPos = 1, noseyPos = 1, virusAtivo = false;
+
+    function iniciarJogo() {
+        document.getElementById('menu').style.display = 'none';
+        setup3D();
+        document.getElementById('hud').style.display = 'block';
+        
+        // ANIMAÇÃO DE INTRODUÇÃO
+        let zoom = setInterval(() => {
+            camera.position.z -= 0.2;
+            if(camera.position.z <= 2) {
+                clearInterval(zoom);
+                emJogo = true;
+                mainLoop();
+            }
+        }, 30);
+    }
+
+    function setup3D() {
+        scene = new THREE.Scene();
+        camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+        renderer = new THREE.WebGLRenderer({antialias: true});
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // CHÃO E PAREDES
+        const wallMat = new THREE.MeshStandardMaterial({color: 0x1a1a1a});
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshStandardMaterial({color: 0x050505}));
+        floor.rotation.x = -Math.PI/2; scene.add(floor);
+
+        // MESA
+        const mesa = new THREE.Mesh(new THREE.BoxGeometry(4, 0.8, 1.5), new THREE.MeshStandardMaterial({color: 0x2a1a0a}));
+        mesa.position.set(0, 0.4, -1); scene.add(mesa);
+
+        // LÂMPADA FÍSICA
+        const suporte = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 2), wallMat);
+        suporte.position.set(0, 7, -1); scene.add(suporte);
+        bulbo = new THREE.Mesh(new THREE.SphereGeometry(0.15), new THREE.MeshStandardMaterial({emissive: 0xffff00}));
+        bulbo.position.set(0, 6, -1); scene.add(bulbo);
+        luzSala = new THREE.PointLight(0xffffff, 1, 12);
+        luzSala.position.set(0, 5.8, -1); scene.add(luzSala);
+
+        // TUBULAÇÃO (TETO)
+        const duto = new THREE.Mesh(new THREE.BoxGeometry(2, 0.8, 10), new THREE.MeshStandardMaterial({color: 0x333333}));
+        duto.position.set(0, 5.5, -3); scene.add(duto);
+
+        // PORTA
+        porta = new THREE.Mesh(new THREE.BoxGeometry(4, 6, 0.2), new THREE.MeshStandardMaterial({color: 0x222}));
+        porta.position.set(0, 3, -5); scene.add(porta);
+
+        // INIMIGOS (Representados por cores)
+        bonz = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), new THREE.MeshStandardMaterial({color: 0xff0000}));
+        bonz.position.set(0, 1, -12); scene.add(bonz);
+        nosey = new THREE.Mesh(new THREE.SphereGeometry(0.4), new THREE.MeshStandardMaterial({color: 0x00ff00}));
+        nosey.position.set(0, 5.5, -10); scene.add(nosey);
+
+        // CONTROLE DE OLHAR
+        document.addEventListener('mousemove', (e) => {
+            if(!emJogo || tabletAberto) return;
+            yaw -= e.movementX * 0.003;
+            pitch -= e.movementY * 0.003;
+            pitch = Math.max(-1, Math.min(1.2, pitch)); // Permite olhar para a mesa e o teto
+        });
+
+        camera.position.set(0, 1.8, 15);
+        render();
+    }
+
+    function mainLoop() {
+        setInterval(() => {
+            if(!emJogo) return;
+            tempo++;
+            document.getElementById('relogio').innerText = Math.floor(tempo/10) + ":00 AM";
+
+            // ENERGIA
+            energia -= (portaAberta ? 0.1 : 0.6) + (tabletAberto ? 0.2 : 0);
+            document.getElementById('e-fill').style.width = energia + "%";
+            if(energia <= 0) gameOver("SEM ENERGIA");
+
+            // IA DO VÍRUS BALONBOY
+            if(!virusAtivo && Math.random() > 0.95) {
+                virusAtivo = true;
+                multiplicadorIA = 4; // Acelera tudo 4x
+                msg("VÍRUS BALONBOY ATIVO: SISTEMA ACELERADO!");
+                setTimeout(() => { virusAtivo = false; multiplicadorIA = 1; }, 8000);
+            }
+
+            // EFEITO DA LÂMPADA NO VÍRUS
+            if(virusAtivo) {
+                luzSala.intensity = Math.random() > 0.5 ? 0.1 : 2;
+                bulbo.material.emissive.setHex(0xff0000);
+            } else {
+                luzSala.intensity = 1;
+                bulbo.material.emissive.setHex(0xffff00);
+            }
+
+            // IA BONZ (Porta)
+            if(Math.random() > (0.8 / multiplicadorIA)) {
+                bonzPos++;
+                if(bonzPos > 5 && portaAberta) gameOver("BONZ ENTROU");
+                if(bonzPos > 5 && !portaAberta) bonzPos = 1;
+            }
+
+            // IA NOSEY (Tubulação)
+            if(Math.random() > (0.85 / multiplicadorIA)) {
+                noseyPos++;
+                if(noseyPos > 5) {
+                    if(pitch < 0.6) gameOver("NOSEY TE PEGOU PELO TETO"); // Se não estiver olhando p/ cima
+                    else { noseyPos = 1; msg("Nosey recuou!"); }
+                }
+            }
+
+            if(tempo >= 60) { emJogo = false; alert("6 AM - VOCÊ SOBREVIVEU!"); location.reload(); }
+        }, 1000);
+    }
+
+    function toggleTablet() {
+        tabletAberto = !tabletAberto;
+        document.getElementById('tablet').style.display = tabletAberto ? 'block' : 'none';
+    }
+
+    function togglePorta() { portaAberta = !portaAberta; porta.position.y = portaAberta ? 3 : -0.5; }
+    function clickCam(n) { msg("Checando CAM " + n); }
+    function msg(t) { document.getElementById('subtitles').innerText = t; }
+    function gameOver(r) { emJogo = false; alert("FIM DE JOGO: " + r); location.reload(); }
+
+    function render() {
+        requestAnimationFrame(render);
+        if(!tabletAberto) camera.rotation.set(pitch, yaw, 0, 'YXZ');
+        renderer.render(scene, camera);
+    }
+</script>
+</body>
+</html>
